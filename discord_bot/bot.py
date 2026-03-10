@@ -2,6 +2,7 @@ import discord
 from discord.ext import commands
 import logging
 import asyncio
+import os
 from datetime import timedelta
 
 logging.basicConfig(level=logging.WARNING)
@@ -14,17 +15,17 @@ bot = commands.Bot(command_prefix="", intents=intents)
 
 warnings = {}  # تخزين التحذيرات
 
-# الرتب المسموح لها باستخدام أوامر الإدارة (ما عدا الكيك والباند يحتاج باشا البلد فقط)
+# ------------------- إعدادات الترحيب -------------------
+WELCOME_CHANNEL_NAME = "الترحيب"          # اسم قناة الترحيب
+WELCOME_IMAGE_URL = "https://i.postimg.cc/4d6Yww05/lwjw.png"  # رابط الصورة الكبيرة
+
+# الرتب المسموح لها باستخدام أوامر الإدارة
 ALLOWED_ROLES = ["باشا البلد", "𝕺ₙ 𝓣𝓱𝓮 𝓚𝓲𝓷𝓰", "𝕺ₙ مسؤول إداره"]
 
 def has_allowed_role(ctx):
-    """تتحقق إذا كان المستخدم عنده واحدة من الرتب المسموح بها"""
-    if any(role.name in ALLOWED_ROLES for role in ctx.author.roles):
-        return True
-    return False
+    return any(role.name in ALLOWED_ROLES for role in ctx.author.roles)
 
 def is_basha(ctx):
-    """تتحقق إذا كان المستخدم عنده رتبة باشا البلد فقط"""
     return any(role.name == "باشا البلد" for role in ctx.author.roles)
 
 @bot.event
@@ -34,22 +35,52 @@ async def on_ready():
 # ------------------- ردود تلقائية -------------------
 @bot.event
 async def on_message(message):
-    # منع البوت من الرد على نفسه
     if message.author == bot.user:
         return
 
-    # رد على السلام عليكم
     if message.content.strip() == "السلام عليكم":
         await message.channel.send("وعليكم السلام ورحمة الله وبركاته")
-
-    # رد على النقطة "."
     elif message.content.strip() == ".":
         await message.channel.send("شيلها يا حبيبي")
 
-    # معالجة الأوامر الأخرى (مهم عشان الأوامر تشتغل)
     await bot.process_commands(message)
 
-# ------------------- أمر ت (تحذير) -------------------
+# ------------------- حدث الترحيب -------------------
+@bot.event
+async def on_member_join(member):
+    channel = discord.utils.get(member.guild.text_channels, name=WELCOME_CHANNEL_NAME)
+    if not channel:
+        print("❌ قناة الترحيب غير موجودة")
+        return
+
+    server_name = member.guild.name
+    member_count = member.guild.member_count
+
+    rules_channel = discord.utils.get(member.guild.text_channels, name="قوانين")
+    middlemen_channel = discord.utils.get(member.guild.text_channels, name="روم-الوسطاء")
+
+    rules = rules_channel.mention if rules_channel else "#قوانين"
+    middlemen = middlemen_channel.mention if middlemen_channel else "#روم-الوسطاء"
+
+    embed = discord.Embed(
+        title=f"🎉 مرحباً بك في {server_name}",
+        description=(
+            f"👋 أهلاً بك {member.mention}\n"
+            f"🔢 أنت العضو رقم **{member_count}**\n\n"
+            f"📜 اقرأ {rules}\n"
+            f"🌍 Welcome to **{server_name}**!"
+        ),
+        color=discord.Color.dark_red()
+    )
+
+    embed.set_image(url=WELCOME_IMAGE_URL)                     # الصورة الكبيرة
+    avatar = member.avatar.url if member.avatar else member.default_avatar.url
+    embed.set_thumbnail(url=avatar)                            # صورة العضو
+    embed.set_footer(text=f"{member.name} joined the server")
+
+    await channel.send(embed=embed)
+
+# ------------------- أوامر التحذير والإدارة -------------------
 @bot.command(name="ت")
 async def warn(ctx, member: discord.Member):
     if member == bot.user:
@@ -70,7 +101,6 @@ async def warn(ctx, member: discord.Member):
     await asyncio.sleep(3)
     await msg.delete()
 
-# ------------------- أمر تحذيرات -------------------
 @bot.command(name="تحذيرات")
 async def show_warnings(ctx, member: discord.Member):
     count = warnings.get(member.id, 0)
@@ -78,7 +108,6 @@ async def show_warnings(ctx, member: discord.Member):
     await asyncio.sleep(3)
     await msg.delete()
 
-# ------------------- أمر حذف -------------------
 @bot.command(name="حذف")
 async def clear(ctx, amount: int):
     if not ctx.author.guild_permissions.manage_messages:
@@ -90,7 +119,6 @@ async def clear(ctx, amount: int):
     await ctx.channel.purge(limit=amount + 1)
     msg = await ctx.send(f"🧹 تم مسح {amount} رسالة", delete_after=3)
 
-# ------------------- أمر قفل الشات -------------------
 @bot.command(name="ق")
 async def lock_channel(ctx):
     if not has_allowed_role(ctx):
@@ -102,7 +130,6 @@ async def lock_channel(ctx):
     await asyncio.sleep(3)
     await msg.delete()
 
-# ------------------- أمر فتح الشات -------------------
 @bot.command(name="ف")
 async def unlock_channel(ctx):
     if not has_allowed_role(ctx):
@@ -114,14 +141,12 @@ async def unlock_channel(ctx):
     await asyncio.sleep(3)
     await msg.delete()
 
-# ------------------- أمر تايم (ميوت مؤقت) -------------------
 @bot.command(name="تايم")
 async def timeout(ctx, member: discord.Member, duration: str):
     if not has_allowed_role(ctx):
         await ctx.send("❌ مش عندك إذن تستخدم هذا الأمر.")
         return
 
-    # تحليل المدة: مثال 10د = 10 دقائق، 2س = ساعتين
     try:
         if duration.endswith("د"):
             minutes = int(duration[:-1])
@@ -136,7 +161,6 @@ async def timeout(ctx, member: discord.Member, duration: str):
         await ctx.send("❌ صيغة خاطئة. اكتب رقم صحيح متبوع بـ 'د' أو 'س'.")
         return
 
-    # تطبيق الميوت باستخدام timeout الخاص بـ Discord (ميزة حديثة)
     try:
         await member.timeout(delta, reason=f"تم تايم بواسطة {ctx.author}")
         msg = await ctx.send(f"✅ {member.mention} تم تايـمه لمدة {duration}.")
@@ -147,7 +171,6 @@ async def timeout(ctx, member: discord.Member, duration: str):
     except Exception as e:
         await ctx.send(f"❌ حصل خطأ: {e}")
 
-# ------------------- أمر انطر (كيك) -------------------
 @bot.command(name="انطر")
 async def kick(ctx, member: discord.Member):
     if not is_basha(ctx):
@@ -162,7 +185,6 @@ async def kick(ctx, member: discord.Member):
     except Exception as e:
         await ctx.send(f"❌ حصل خطأ: {e}")
 
-# ------------------- أمر انطر ابلكاش (باند) -------------------
 @bot.command(name="تفو")
 async def ban(ctx, member: discord.Member):
     if not is_basha(ctx):
@@ -177,5 +199,10 @@ async def ban(ctx, member: discord.Member):
     except Exception as e:
         await ctx.send(f"❌ حصل خطأ: {e}")
 
-# شغل البوت (ضع التوكن الجديد)
-bot.run(os.getenv("MTQ4MDczNzM1OTE2NjMwODM5Mg.GVDHpQ.yLl_ZDNSUf63Tih6VXWwa9pYFb6zLcPEJFHtD8"))
+# ------------------- تشغيل البوت -------------------
+if __name__ == "__main__":
+    token = os.getenv('TOKEN')
+    if not token:
+        print("خطأ: لم يتم تعيين متغير TOKEN في البيئة.")
+    else:
+        bot.run(token)
